@@ -703,7 +703,7 @@ function filtered(){
     var e=estado(i);
     if(ui.estado==='disp'&&e==='sold')return false;
     if(ui.estado!=='disp'&&ui.estado!=='all'&&ui.estado!==e)return false;
-    if(q&&strip([i.producto,i.talle,i.color,i.codigo,i.cliente].join(' ')).indexOf(q)<0)return false;
+    if(q&&strip([i.producto,i.modelo,i.talle,i.color,i.codigo,i.cliente].join(' ')).indexOf(q)<0)return false;
     if(!catMatch(i))return false;
     return true;
   }).sort(function(a,b){var o=ui.ordI;if(o==='rec'||o==='ant'){var r2=(b.fechaIngreso||'')<(a.fechaIngreso||'')?-1:(b.fechaIngreso||'')>(a.fechaIngreso||'')?1:(b.id-a.id);return o==='rec'?r2:-r2}var r=cmp(a.producto,b.producto)||(a.id-b.id);return o==='za'?-r:r});
@@ -718,7 +718,7 @@ function toolsRow(){
 function catalogTable(list,showIngreso){
   var h='<div class="tbl"><table class="rs"><thead><tr><th><button data-sort="1">Producto '+(ui.ordI==='za'?'↓':'↑')+'</button></th><th>Código</th><th>Talle / color</th><th class="n">Costo</th><th class="n">Precio</th><th>Estado</th><th>Ingreso</th><th></th></tr></thead><tbody>';
   list.slice(0,ui.limit).forEach(function(i){
-    h+='<tr'+(ui.sel[i.id]?' class="sel"':'')+(ui.selMode?' data-selrow="'+i.id+'"':'')+'><td class="first"><div class="prod">'+(ui.selMode?'<input type="checkbox" class="selc" data-sel="'+i.id+'"'+(ui.sel[i.id]?' checked':'')+'>':'')+thumb(i)+'<span>'+esc(i.producto)+(catOf(i)?'<small class="catl">'+esc(catOf(i))+'</small>':'')+'</span></div></td><td data-l="Código">'+codeBtn(i)+'</td><td data-l="Talle / color">'+tc(i)+'</td>'
+    h+='<tr'+(ui.sel[i.id]?' class="sel"':'')+(ui.selMode?' data-selrow="'+i.id+'"':'')+'><td class="first"><div class="prod">'+(ui.selMode?'<input type="checkbox" class="selc" data-sel="'+i.id+'"'+(ui.sel[i.id]?' checked':'')+'>':'')+thumb(i)+'<span>'+esc(i.producto)+(i.modelo?'<span class="chip">'+esc(i.modelo)+'</span>':'')+(catOf(i)?'<small class="catl">'+esc(catOf(i))+'</small>':'')+'</span></div></td><td data-l="Código">'+codeBtn(i)+'</td><td data-l="Talle / color">'+tc(i)+'</td>'
      +'<td class="n" data-l="Costo">'+(i.costo!=null?money(i.costo):'—')+'</td><td class="n" data-l="Precio">'+(i.venta!=null?money(i.venta):'—')+'</td><td data-l="Estado">'+badge(i)+'</td><td data-l="Ingreso">'+fdate(i.fechaIngreso)+'</td>'
      +'<td style="white-space:nowrap">'+(estado(i)!=='sold'?'<button class="lnk" data-sell="'+i.id+'">Vender</button>':'')+'<button class="lnk" data-edit="'+i.id+'">Editar</button><button class="lnk d" data-del="'+i.id+'">Eliminar</button></td></tr>'});
   h+='</tbody></table></div>';
@@ -866,12 +866,20 @@ function renderSelBar(){
   var el=$('#selbar'),n=selIds().length;
   if(!(ui.selMode&&ui.page==='inventario')){el.hidden=true;el.innerHTML='';return}
   el.hidden=false;
-  el.innerHTML='<span><b>'+n+'</b> '+(n===1?'seleccionada':'seleccionadas')+'</span><div class="sbtns"><button data-bulk="cat">Categoría</button><button data-bulk="print">Códigos</button><button data-bulk="sell">Vender</button><button class="d" data-bulk="del">Eliminar</button><button data-bulk="clear" aria-label="Cancelar selección">✕</button></div>';
+  el.innerHTML='<span><b>'+n+'</b> '+(n===1?'seleccionada':'seleccionadas')+'</span><div class="sbtns"><button data-bulk="modelo">Modelo</button><button data-bulk="cat">Categoría</button><button data-bulk="print">Códigos</button><button data-bulk="sell">Vender</button><button class="d" data-bulk="del">Eliminar</button><button data-bulk="clear" aria-label="Cancelar selección">✕</button></div>';
 }
 function bulk(a){
   if(a==='clear'){ui.sel={};ui.selMode=false;render();return}
   var its=selItems();if(!its.length){toast('Elegí al menos una prenda');return}
   if(a==='print'){var ks={};its.forEach(function(i){ks[tkey(i.producto)]=1});printModal(Object.keys(ks));return}
+  if(a==='modelo'){
+    var md={};S.items.forEach(function(i){if(i.modelo)md[i.modelo]=1});
+    modal('<h3><span>Modelo / diseño</span><button id="xm" aria-label="Cerrar">×</button></h3><p class="hint" style="margin:-6px 0 12px">Se aplica a '+its.length+' prenda'+(its.length===1?'':'s')+' seleccionada'+(its.length===1?'':'s')+'. En la tienda cada modelo sale como producto aparte, con sus fotos. Dejalo vacío para quitarlo.</p><div class="f"><label class="full">Nombre del modelo<input id="b-mod" list="dl-mod" autocomplete="off" placeholder="Ej: Rayada azul"></label></div><datalist id="dl-mod">'+opts(Object.keys(md).sort(cmp))+'</datalist><div class="acts"><button class="btn" id="m-cancel">Cancelar</button><button class="btn pri" id="b-ok">Aplicar</button></div>');
+    $('#m-cancel').onclick=closeM;
+    $('#b-ok').onclick=function(){var m=val('b-mod').trim();its.forEach(function(i){if(m)i.modelo=m;else delete i.modelo});
+      log('Modelo asignado',(m||'Sin modelo')+' · '+its.length+' prendas');persist();ui.sel={};ui.selMode=false;closeM();render();toast('Modelo actualizado')};
+    return;
+  }
   if(a==='cat'){
     modal('<h3><span>Cambiar categoría</span><button id="xm" aria-label="Cerrar">×</button></h3><p class="hint" style="margin:-6px 0 12px">Se aplica a '+its.length+' prenda'+(its.length===1?'':'s')+' y a todas las unidades del mismo tipo.</p><div class="f"><label class="full">Categoría<select id="b-cat"><option value="">Sin categoría</option>'+(S.cats||[]).slice().sort(cmp).map(function(c){return '<option value="'+esc(c)+'">'+esc(c)+'</option>'}).join('')+'<option value="__new">+ Nueva categoría…</option></select></label><label class="full" id="b-neww" hidden>Nueva categoría<input id="b-new" placeholder="Ej: Zapatillas" autocomplete="off"></label></div><div class="acts"><button class="btn" id="m-cancel">Cancelar</button><button class="btn pri" id="b-ok">Aplicar</button></div>');
     $('#m-cancel').onclick=closeM;$('#b-cat').onchange=function(){$('#b-neww').hidden=this.value!=='__new'};
@@ -999,6 +1007,7 @@ function itemModal(id,preset){
   modal('<h3><span>'+(id?'Editar registro':'Agregar producto')+'</span><button id="xm" aria-label="Cerrar">×</button></h3>'
    +(ph?'<img class="photo" data-zoom="'+esc(photoIdFor(i))+'" data-zt="'+esc(i.producto)+'" src="'+esc(ph)+'" alt="Foto del producto"><p class="hint" style="margin:0 0 8px;text-align:center">Tocá la foto para verla en pantalla completa</p>':'')
    +'<div class="f">'+catF+'<label class="full">Producto *<input id="m-prod" list="dl-p" autocomplete="off" value="'+esc(i.producto)+'"></label><small class="full" id="m-auto" hidden style="grid-column:1/-1;color:var(--accent);font-weight:600">Cargué el costo y el precio de la última vez. Podés cambiarlos.</small>'
+   +'<label class="full">Modelo / diseño (opcional)<input id="m-modelo" autocomplete="off" value="'+esc(i.modelo||'')+'" placeholder="Ej: Rayada azul"></label>'
    +'<label>Talle<input id="m-talle" list="dl-t" autocomplete="off" value="'+esc(i.talle||'')+'"></label><label>Color<input id="m-color" list="dl-col" autocomplete="off" value="'+esc(i.color||'')+'"></label>'
    +'<label>Costo *<input id="m-costo" type="number" inputmode="decimal" value="'+(i.costo==null?'':i.costo)+'"></label><label>Precio de venta *<input id="m-venta" type="number" inputmode="decimal" value="'+(i.venta==null?'':i.venta)+'"></label>'
    +'<label>Fecha de ingreso<input id="m-ing" type="date" value="'+esc(i.fechaIngreso||'')+'"></label>'
@@ -1030,13 +1039,13 @@ function itemModal(id,preset){
     $('#m-prod').addEventListener('input',function(){var v=this.value;if(productNames().some(function(n){return n===v}))autofill()});
   }
   $('#m-cancel').onclick=closeM;
-  if(isSeller()){['m-prod','m-talle','m-color','m-costo','m-ing','m-v'].forEach(function(k){var e=$('#'+k);if(e)e.disabled=true});var fo=$('#m-foto');if(fo&&fo.parentNode)fo.parentNode.hidden=true;if($('#m-v'))$('#m-v').value='1'}
+  if(isSeller()){['m-prod','m-modelo','m-talle','m-color','m-costo','m-ing','m-v'].forEach(function(k){var e=$('#'+k);if(e)e.disabled=true});var fo=$('#m-foto');if(fo&&fo.parentNode)fo.parentNode.hidden=true;if($('#m-v'))$('#m-v').value='1'}
   $('#m-save').onclick=function(){
     var p=val('m-prod'),c=num('m-costo'),v=num('m-venta');
     if(!p||c==null||v==null){toast('Completá producto, costo y precio');return}
     var ve=val('m-v'),file=$('#m-foto').files[0],btn=this;
     function apply(it){
-      it.producto=p;it.talle=val('m-talle')||null;it.color=val('m-color')||null;it.costo=c;it.venta=v;it.ganancia=v-c;it.fechaIngreso=val('m-ing')||null;
+      it.producto=p;var mo=val('m-modelo').trim();if(mo)it.modelo=mo;else delete it.modelo;it.talle=val('m-talle')||null;it.color=val('m-color')||null;it.costo=c;it.venta=v;it.ganancia=v-c;it.fechaIngreso=val('m-ing')||null;
       if(ve==='1'){if(it.vendido!==true||!it.ventaTs)it.ventaTs=Date.now();it.vendido=true;it.fechaVenta=val('m-fv')||today();it.cliente=val('m-cli')||null;it.pagado=val('m-pago')==='1'}
       else{it.vendido=ve==='0'?false:null;it.fechaVenta=null;it.cliente=null;it.pagado=null}
     }
@@ -1494,7 +1503,7 @@ document.addEventListener('click',function(ev){
   if(d.selrow!==undefined){if(ev.target.closest('button,input,a,.code'))return;ui.sel[d.selrow]=!ui.sel[d.selrow];if(!ui.sel[d.selrow])delete ui.sel[d.selrow];render();return}
   if(d.selall){filtered().forEach(function(i){ui.sel[i.id]=true});render();return}
   if(d.selnone){ui.sel={};render();return}
-  if(d.bulk){if(d.bulk!=='print'&&d.bulk!=='clear'&&(RO()||(isSeller()&&(d.bulk==='cat'||d.bulk==='del')))){toast('No tenés permiso para esto');return}bulk(d.bulk);return}
+  if(d.bulk){if(d.bulk!=='print'&&d.bulk!=='clear'&&(RO()||(isSeller()&&(d.bulk==='cat'||d.bulk==='del'||d.bulk==='modelo')))){toast('No tenés permiso para esto');return}bulk(d.bulk);return}
   if(d.lb){closeLB();return}
   if(d.zoom){ev.stopPropagation();openLB(scope,d.zoom,d.zt);return}
   if(d.scope){useScope(d.scope);return}

@@ -26,11 +26,13 @@ function categoria(clave, cat) {
 export const idDe = clave => plano(clave).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export function datosVariante(i) {
-  const id = idDe(plano(i.producto));
+  const modelo = String(i.modelo ?? '').trim().replace(/\s+/g, ' ');
+  // Cada modelo / diseño es un producto aparte en la tienda, con sus fotos.
+  const id = idDe(plano(i.producto)) + (idDe(modelo) ? '--' + idDe(modelo) : '');
   let talle = limpiaTalle(i.talle), color = limpiaColor(i.color);
   // Algunas filas tienen talle y color cruzados (ej. talle "negro", color "L").
   if (/^[a-záéíóú -]{3,}$/i.test(talle) && /^(XS|S|M|L|XL|XXL|XXXL|\d{1,2})$/i.test(color)) [talle, color] = [color.toUpperCase(), talle];
-  return { id, talle, color };
+  return { id, talle, color, modelo };
 }
 // Convierte el archivo exportado de la app en productos públicos (sin costos ni clientes).
 export function catalogoDesdeExport(d) {
@@ -38,9 +40,8 @@ export function catalogoDesdeExport(d) {
   const g = {};
   for (const i of d.items) {
     if (i.vendido !== false) continue;
-    const clave = plano(i.producto), id = idDe(clave);
-    const p = g[id] ||= { id, nombre: nombreLindo(i.producto), categoria: categoria(clave, d.catMap?.[clave]), categoriaApp: d.catMap?.[clave] ? categoria(clave, d.catMap[clave]) : '', variantes: [] };
-    const { talle, color } = datosVariante(i);
+    const clave = plano(i.producto), { id, talle, color, modelo } = datosVariante(i);
+    const p = g[id] ||= { id, nombre: nombreLindo(i.producto) + (idDe(modelo) ? ' – ' + titulo(modelo) : ''), categoria: categoria(clave, d.catMap?.[clave]), categoriaApp: d.catMap?.[clave] ? categoria(clave, d.catMap[clave]) : '', variantes: [] };
     const precio = +i.venta || 0;
     const v = p.variantes.find(x => x.talle === talle && x.color === color && x.precio === precio);
     if (v) v.cant++; else p.variantes.push({ talle, color, precio, cant: 1 });
