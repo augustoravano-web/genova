@@ -435,7 +435,7 @@ function claimAcc(){
 function releaseAcc(id){delete claims[id];saveClaims();accountsModal();render();toast('Cuenta liberada')}
 function ensureD(id){if(!D[id])D[id]=blank();if(!P[id])P[id]={}}
 function autoPrefix(n){var p=String(n||'').normalize('NFD').replace(/[^A-Za-z0-9]/g,'').toUpperCase().slice(0,3);return (p||'CTA')+'-'}
-var ui={ordV:'rec',ordI:'az',ordP:'rec',ordC:'az',ordH:'rec',ordG:'rec',cat:'all',sel:{},selMode:false,page:'resumen',q:'',estado:'disp',month:'all',asc:true,limit:60,loaded:false,unlocked:false};
+var ui={ordV:'rec',ordI:'az',ordP:'rec',ordC:'az',ordH:'rec',ordG:'rec',cat:'all',sel:{},selMode:false,page:'resumen',q:'',estado:'disp',month:new Date().toISOString().slice(0,7),asc:true,limit:60,loaded:false,unlocked:false};
 var dbRoot=null,refs={},saveTimers={},lastSaved={main:'',sis:''},dl=null;
 var MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 
@@ -544,7 +544,7 @@ function queuePush(a,d){
   pushBuf.push((acc(scope)?acc(scope).name+' · ':'')+a+(d?': '+d:''));
   clearTimeout(pushT);pushT=setTimeout(function(){var m=pushBuf.join('\n');pushBuf=[];pushNow('Génova Indumentaria',m)},2500);
 }
-function useScope(sc){scope=sc;try{localStorage.setItem('genova-last',sc)}catch(e){};S=D[sc];ensureCodes();ui.q='';ui.limit=60;ui.month='all';ui.estado='disp';ui.cat='all';ui.sel={};ui.selMode=false;render();$('#main').scrollTop=0}
+function useScope(sc){scope=sc;try{localStorage.setItem('genova-last',sc)}catch(e){};S=D[sc];ensureCodes();ui.q='';ui.limit=60;ui.month=today().slice(0,7);ui.estado='disp';ui.cat='all';ui.sel={};ui.selMode=false;render();$('#main').scrollTop=0}
 function log(a,d){S.history.unshift({ts:new Date().toLocaleString('es-AR'),accion:a,detalle:d||''});if(S.history.length>200)S.history.length=200;queuePush(a,d)}
 function exportCsv(){
   if(!dl){toast('La descarga no está disponible acá');return}
@@ -617,7 +617,7 @@ function boot(){
 }
 
 /* ---------- cálculos ---------- */
-function inMonth(d){return ui.month==='all'||(d&&d.slice(0,7)===ui.month)}
+function inMonth(d){return ui.month==='all'||(!!d&&d.indexOf(ui.month)===0)}
 function months(){var m={};S.items.forEach(function(i){if(isSold(i)&&i.fechaVenta)m[i.fechaVenta.slice(0,7)]=1});return Object.keys(m).sort()}
 function mlabel(k){var p=k.split('-');return MES[+p[1]-1]+' '+p[0].slice(2)}
 function stats(){
@@ -647,7 +647,7 @@ function scopeBar(){
   return h+'</div>';
 }
 function head(eyebrow,title,extra){
-  eyebrow=String(acc(scope)?acc(scope).name:'').toUpperCase()+' · 2026';
+  eyebrow=String(acc(scope)?acc(scope).name:'').toUpperCase()+' · '+(ui.month!=='all'?ui.month.slice(0,4):today().slice(0,4));
   return '<div class="head"><div>'+scopeBar()+'<div class="eyebrow">'+eyebrow+'</div><h1>'+title+'</h1></div><div class="btns">'
    +'<button class="btn ghost" data-act="import">Importar</button><button class="btn ghost" data-act="export">Exportar</button><button class="btn ghost" data-act="csv">Excel</button><button class="btn" data-act="scan">Escanear</button><button class="btn pri" data-act="new">+ Nuevo</button></div></div>'+(extra||'');
 }
@@ -659,9 +659,14 @@ function cards(){
    +'<div class="card"><small>Ganancia</small><b>'+money(s.gan)+'</b><span>precio menos costo</span></div></div>';
 }
 function monthSel(){
-  var h='<select id="month" aria-label="Mes"><option value="all">Todos los meses</option>';
-  months().forEach(function(k){h+='<option value="'+k+'"'+(ui.month===k?' selected':'')+'>'+mlabel(k)+'</option>'});
-  return h+'</select>';
+  var now=today().slice(0,7),ms=months();
+  S.expenses.forEach(function(e){var k=String(e.fecha||'').slice(0,7);if(/^\d{4}-\d{2}$/.test(k)&&ms.indexOf(k)<0)ms.push(k)});
+  if(ms.indexOf(now)<0)ms.push(now);
+  ms.sort().reverse();
+  function op(v,t){return '<option value="'+v+'"'+(ui.month===v?' selected':'')+'>'+t+'</option>'}
+  var h='<select id="month" aria-label="Período">'+op('all','Todo (todos los años)'),y='';
+  ms.forEach(function(k){if(k.slice(0,4)!==y){if(y)h+='</optgroup>';y=k.slice(0,4);h+='<optgroup label="'+y+'">'+op(y,'Todo '+y)}h+=op(k,mlabel(k)+(k===now?' (este mes)':''))});
+  return h+'</optgroup></select>';
 }
 function vResumen(){
   var rows=S.items.filter(function(i){return isSold(i)&&inMonth(i.fechaVenta)});
@@ -684,7 +689,9 @@ function vResumen(){
 }
 function chart(){
   var by={};S.items.forEach(function(i){if(isSold(i)&&i.fechaVenta){var k=i.fechaVenta.slice(0,7);by[k]=(by[k]||0)+profit(i)}});
-  var ks=Object.keys(by).sort();if(ks.length<2)return '';
+  var ks=Object.keys(by).sort();
+  if(ui.month!=='all'){var del=ks.filter(function(k){return k.indexOf(ui.month.slice(0,4))===0});ks=del.length>1?del:ks.slice(-12)}
+  if(ks.length<2)return '';
   var mx=Math.max.apply(null,ks.map(function(k){return by[k]}));
   var h='<div class="panel"><div class="top"><div><h2>Ganancia por mes</h2><p class="hint">Precio de venta menos costo</p></div></div><div class="bars">';
   ks.forEach(function(k){h+='<div class="bar"><em>'+money(by[k])+'</em><i style="height:'+Math.max(3,Math.round(by[k]/mx*110))+'px"></i><span>'+mlabel(k)+'</span></div>'});
@@ -1498,7 +1505,7 @@ document.addEventListener('click',function(ev){
   if(isSeller()&&(d.edit||d.del||d.gasto||d.act==='new'||d.act==='import'||d.act==='cats')){toast('Solo el administrador puede hacer esto');return}
   if(d.act==='cats'&&RO()){toast('Esta cuenta es de solo lectura');return}
   if(t.id==='mb'||t.id==='mb2'){$('#nav').classList.toggle('open');return}
-  if(d.page){ui.page=d.page;ui.q='';ui.limit=60;ui.month='all';ui.selMode=false;ui.sel={};$('#nav').classList.remove('open');render();$('#main').scrollTop=0}
+  if(d.page){ui.page=d.page;ui.q='';ui.limit=60;ui.month=today().slice(0,7);ui.selMode=false;ui.sel={};$('#nav').classList.remove('open');render();$('#main').scrollTop=0}
   else if(d.act){var a=d.act;
     if(a==='notifon'){try{Notification.requestPermission().then(function(){render()})}catch(e){}return}
     if(a==='ntfygen'){var u=new Uint8Array(9);crypto.getRandomValues(u);$('#nt-topic').value='genova-'+Array.from(u).map(function(x){return (x%36).toString(36)}).join('')+Date.now().toString(36).slice(-3);return}

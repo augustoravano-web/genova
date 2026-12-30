@@ -39,7 +39,7 @@ export function catalogoDesdeExport(d) {
   for (const i of d.items) {
     if (i.vendido !== false) continue;
     const clave = plano(i.producto), id = idDe(clave);
-    const p = g[id] ||= { id, nombre: nombreLindo(i.producto), categoria: categoria(clave, d.catMap?.[clave]), variantes: [] };
+    const p = g[id] ||= { id, nombre: nombreLindo(i.producto), categoria: categoria(clave, d.catMap?.[clave]), categoriaApp: d.catMap?.[clave] ? categoria(clave, d.catMap[clave]) : '', variantes: [] };
     const { talle, color } = datosVariante(i);
     const precio = +i.venta || 0;
     const v = p.variantes.find(x => x.talle === talle && x.color === color && x.precio === precio);
@@ -48,6 +48,9 @@ export function catalogoDesdeExport(d) {
   return Object.values(g);
 }
 export const disponibles = p => (p.variantes || []).filter(v => v.cant > 0);
-export const precioDe = (p, v) => +p.precioFijo || +v?.precio || 0;
+export const precioNormal = (p, v) => +p.precioFijo || +v?.precio || 0;
+export const precioDe = (p, v) => +p.oferta || precioNormal(p, v);
+export const enOferta = p => +p.oferta > 0 && disponibles(p).some(v => precioNormal(p, v) > +p.oferta);
+export const seccionesDe = p => [...(enOferta(p) ? ['Ofertas'] : []), ...String(p.secciones || '').split(',').map(x => x.trim()).filter(x => x && plano(x) !== 'ofertas')];
 export const precioDesde = p => { const l = disponibles(p).map(v => precioDe(p, v)).filter(Boolean); return l.length ? Math.min(...l) : 0; };
 export const enTienda = p => !p.oculto && disponibles(p).some(v => precioDe(p, v) > 0);

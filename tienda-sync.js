@@ -90,8 +90,14 @@ async function subirStock(datos) {
     const antes = viejos.get(p.id);
     viejos.delete(p.id);
     const ref = F.doc(db, 'productos', p.id);
-    if (!antes) { lote.set(ref, { nombre: p.nombre, categoria: p.categoria, variantes: p.variantes, fotos: [], mini: '', descripcion: '', precioFijo: 0, oculto: false }); cambios++; }
-    else if (firma(antes.variantes) !== firma(p.variantes)) { lote.update(ref, { variantes: p.variantes }); cambios++; }
+    if (!antes) { lote.set(ref, { nombre: p.nombre, categoria: p.categoria, categoriaApp: p.categoriaApp, variantes: p.variantes, fotos: [], mini: '', descripcion: '', precioFijo: 0, oculto: false }); cambios++; }
+    else {
+      const c = {};
+      if (firma(antes.variantes) !== firma(p.variantes)) c.variantes = p.variantes;
+      // La categoría elegida en la app se copia cuando cambia allá.
+      if (p.categoriaApp && p.categoriaApp !== antes.categoriaApp) Object.assign(c, { categoria: p.categoria, categoriaApp: p.categoriaApp });
+      if (Object.keys(c).length) { lote.update(ref, c); cambios++; }
+    }
   }
   for (const [id, antes] of viejos) if (firma(antes.variantes)) { lote.update(F.doc(db, 'productos', id), { variantes: [] }); cambios++; }
   if (cambios) await lote.commit();
