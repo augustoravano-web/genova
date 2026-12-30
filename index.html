@@ -485,8 +485,21 @@ function setSync(kind,t){$('#dot').className='dot '+kind;$('#syncT').textContent
 function snap(o){return {items:o.items,expenses:o.expenses,codes:o.codes,photos:o.photos,clients:o.clients,history:o.history,pinHash:o.pinHash,cats:o.cats||[],catMap:o.catMap||{}}}
 function lsGet(sc){try{return JSON.parse(localStorage.getItem('genova-v3-'+sc)||'null')}catch(e){return null}}
 function lsSet(sc,v){try{localStorage.setItem('genova-v3-'+sc,v)}catch(e){}}
+var mainListo=false;
+function avisarTienda(){try{window.dispatchEvent(new Event('genova:cambio'))}catch(e){}}
+window.GenovaApp={
+  listo:function(){return mainListo&&isOwner&&!localMode},
+  datos:function(){return D.main},
+  guardar:function(){
+    persist('main');clearTimeout(saveTimers.main);render();
+    var d=snap(D.main);d.updatedAt=new Date().toISOString();lastSaved.main=JSON.stringify(snap(D.main));
+    return refs.main.set(d).then(function(){setSync('','Guardado en la nube')});
+  },
+  avisar:function(t){toast(t)}
+};
 function persist(sc){
   sc=sc||scope;var o=D[sc],json=JSON.stringify(snap(o));lsSet(sc,json);
+  if(sc==='main')setTimeout(avisarTienda,0);
   if(!refs[sc]){setSync('off','Solo en este equipo');return}
   if(!writable(sc))return;
   setSync('busy','Guardando');clearTimeout(saveTimers[sc]);
@@ -517,6 +530,7 @@ function showNote(title,body){
 function applyRemote(sc,d){
   var seen={};(D[sc].history||[]).forEach(function(h){seen[hkey(h)]=1});
   load(D[sc],d);lastSaved[sc]=JSON.stringify(snap(D[sc]));lsSet(sc,lastSaved[sc]);if(sc===scope)render();
+  if(sc==='main')avisarTienda();
   if(!localMode&&ui.loaded){var nw=(d.history||[]).filter(function(h){return !seen[hkey(h)]}).slice(0,3).reverse();
     nw.forEach(function(h){showNote((acc(sc)?acc(sc).name:'Génova')+' · '+h.accion,h.detalle)})}
 }
@@ -552,6 +566,7 @@ function watch(id){
     if(s2.exists){load(D[id],s2.data());lastSaved[id]=JSON.stringify(snap(D[id]));lsSet(id,lastSaved[id])}
     else if(writable(id))persist(id);
     setSync('','Guardado en la nube');checkLock();render();
+    if(id==='main'){mainListo=true;avisarTienda()}
     ref.onSnapshot(function(x){if(x.exists&&!x.metadata.hasPendingWrites&&!sameAsLocal(id,x.data()))applyRemote(id,x.data())});
   }).catch(function(){setSync('off','Sin conexión');render()});
 }
@@ -1589,4 +1604,5 @@ else{
 }
 
 </script>
+<script type="module" src="tienda-sync.js"></script>
 </body></html>

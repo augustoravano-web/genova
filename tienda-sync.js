@@ -1,0 +1,123 @@
+// Conecta la app con la tienda online (proyecto genova-tienda).
+// A la tienda solo viajan nombre, categoría, talle, color, precio y cantidad.
+import { catalogoDesdeExport, datosVariante } from './tienda-comun.js';
+const V = 'https://www.gstatic.com/firebasejs/10.12.2/';
+const CONFIG = {
+  apiKey: 'AIzaSyCQ6oaqbQKUX0i7oKwqZmHTL4qyLWxxk4Y',
+  authDomain: 'genova-tienda.firebaseapp.com',
+  projectId: 'genova-tienda',
+  appId: '1:211393404841:web:18e88a35e364e54d8daeb8'
+};
+const CORREO = 'augustoravano@gmail.com';
+
+const [A, Au, F] = await Promise.all(['app', 'auth', 'firestore'].map(m => import(`${V}firebase-${m}.js`)));
+const app = A.initializeApp(CONFIG, 'tienda');
+const auth = Au.getAuth(app);
+const db = F.getFirestore(app);
+
+let prods = null, pagados = null, reloj = null, corriendo = false, otraVez = false, bajas = [];
+
+const boton = document.createElement('button');
+boton.type = 'button';
+boton.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:90;padding:10px 14px;border-radius:999px;border:0;background:#2D6A4F;color:#fff;font:600 13px system-ui;box-shadow:0 4px 14px #0005;cursor:pointer';
+boton.hidden = true;
+document.body.appendChild(boton);
+const estado = (texto, mal) => { boton.textContent = texto; boton.style.background = mal ? '#9B2C2C' : '#2D6A4F'; };
+
+boton.onclick = async () => {
+  if (auth.currentUser) return programar(0);
+  const clave = prompt(`Contraseña del panel de la tienda (${CORREO}):`);
+  if (!clave) return;
+  try { await Au.signInWithEmailAndPassword(auth, CORREO, clave); }
+  catch (e) { alert('No pude entrar a la tienda. Revisá la contraseña y la conexión.'); }
+};
+
+Au.onAuthStateChanged(auth, u => {
+  bajas.forEach(b => b()); bajas = []; prods = pagados = null;
+  if (!u) { estado('Conectar tienda'); mostrar(); return; }
+  estado('Tienda: actualizando…');
+  const error = e => { console.error(e); estado('Tienda: error, tocá para reintentar', true); };
+  bajas.push(F.onSnapshot(F.collection(db, 'productos'), r => { prods = new Map(r.docs.map(d => [d.id, d.data()])); programar(); }, error));
+  bajas.push(F.onSnapshot(F.query(F.collection(db, 'pedidos'), F.where('estado', '==', 'pagado')), r => { pagados = r.docs.map(d => ({ ...d.data(), ref: d.ref })); programar(); }, error));
+});
+
+// El botón solo aparece para el dueño de la cuenta, con los datos ya cargados.
+function mostrar() { boton.hidden = !window.GenovaApp?.listo(); }
+function programar(ms = 1500) { mostrar(); clearTimeout(reloj); reloj = setTimeout(sincronizar, ms); }
+window.addEventListener('genova:cambio', () => programar());
+programar();
+
+const firma = l => (l || []).filter(v => v.cant > 0).map(v => [v.talle, v.color, v.precio, v.cant].join('|')).sort().join(';');
+
+// 1) Anota en la app las ventas pagadas en la tienda. Es seguro repetirlo.
+function anotarVentas(datos) {
+  const hechas = [], faltantes = [];
+  let cambio = false;
+  for (const ped of pagados.filter(p => !p.cargado)) {
+    const codigo = String(ped.codigo);
+    if (!datos.items.some(i => i.pedido === codigo)) {
+      const hoy = new Date(), fecha = [hoy.getFullYear(), hoy.getMonth() + 1, hoy.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+      const nombres = [];
+      let n = 0;
+      for (const l of ped.items || []) {
+        const libres = datos.items.filter(i => {
+          if (i.vendido !== false) return false;
+          const v = datosVariante(i);
+          return v.id === l.id && v.talle === l.talle && v.color === l.color;
+        }).sort((a, b) => String(a.fechaIngreso || '').localeCompare(String(b.fechaIngreso || '')) || a.id - b.id);
+        const pide = Math.max(0, Math.floor(+l.cant || 0));
+        if (libres.length < pide) faltantes.push(`${l.nombre} (${codigo})`);
+        for (const it of libres.slice(0, pide)) {
+          Object.assign(it, { vendido: true, fechaVenta: fecha, cliente: ped.nombre || null, pagado: true, venta: +l.precio || 0, ganancia: (+l.precio || 0) - (+it.costo || 0), ventaTs: Date.now() + n++, pedido: codigo });
+          cambio = true;
+        }
+        nombres.push(`${pide}× ${l.nombre}`);
+      }
+      datos.history.unshift({ ts: new Date().toLocaleString('es-AR'), accion: 'Venta de la tienda', detalle: `${codigo} · ${ped.nombre} (${nombres.join(', ').slice(0, 110)})` });
+    }
+    hechas.push(ped.ref);
+  }
+  return { hechas, faltantes, cambio };
+}
+
+// 2) Copia a la tienda el stock actual de la app.
+async function subirStock(datos) {
+  const nuevos = catalogoDesdeExport(datos);
+  const viejos = new Map(prods);
+  const lote = F.writeBatch(db);
+  let cambios = 0;
+  for (const p of nuevos) {
+    const antes = viejos.get(p.id);
+    viejos.delete(p.id);
+    const ref = F.doc(db, 'productos', p.id);
+    if (!antes) { lote.set(ref, { nombre: p.nombre, categoria: p.categoria, variantes: p.variantes, fotos: [], mini: '', descripcion: '', precioFijo: 0, oculto: false }); cambios++; }
+    else if (firma(antes.variantes) !== firma(p.variantes)) { lote.update(ref, { variantes: p.variantes }); cambios++; }
+  }
+  for (const [id, antes] of viejos) if (firma(antes.variantes)) { lote.update(F.doc(db, 'productos', id), { variantes: [] }); cambios++; }
+  if (cambios) await lote.commit();
+}
+
+async function sincronizar() {
+  mostrar();
+  const ga = window.GenovaApp;
+  if (!ga?.listo() || !auth.currentUser || !prods || !pagados) return;
+  if (corriendo) { otraVez = true; return; }
+  const datos = ga.datos();
+  if (!datos.items.length) return; // nunca vaciar la tienda por datos sin cargar
+  corriendo = true;
+  try {
+    const { hechas, faltantes, cambio } = anotarVentas(datos);
+    if (cambio) await ga.guardar(); // recién después se marca el pedido como anotado
+    await subirStock(datos);
+    for (const ref of hechas) await F.updateDoc(ref, { cargado: true });
+    if (hechas.length) ga.avisar(`${hechas.length} venta(s) de la tienda anotada(s)`);
+    if (faltantes.length) alert('Se vendió en la tienda algo que no tiene stock en la app:\n' + faltantes.join('\n'));
+    estado('Tienda al día ✓');
+  } catch (e) {
+    console.error(e);
+    estado('Tienda: error, tocá para reintentar', true);
+  } finally {
+    corriendo = false;
+    if (otraVez) { otraVez = false; programar(); }
+  }
+}
