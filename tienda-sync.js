@@ -19,7 +19,8 @@ let prods = null, pagados = null, reloj = null, corriendo = false, otraVez = fal
 
 const boton = document.createElement('button');
 boton.type = 'button';
-boton.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:90;padding:10px 14px;border-radius:999px;border:0;background:#2D6A4F;color:#fff;font:600 13px system-ui;box-shadow:0 4px 14px #0005;cursor:pointer';
+boton.id = 'btienda';
+boton.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:34;padding:10px 14px;border-radius:999px;border:0;background:#2D6A4F;color:#fff;font:600 13px system-ui;box-shadow:0 4px 14px #0005;cursor:pointer';
 boton.hidden = true;
 document.body.appendChild(boton);
 const estado = (texto, mal) => { boton.textContent = texto; boton.style.background = mal ? '#9B2C2C' : '#2D6A4F'; };
