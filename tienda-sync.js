@@ -108,16 +108,24 @@ function descontarPendientes(catalogo, datos) {
 async function subirStock(datos) {
   const nuevos = descontarPendientes(catalogoDesdeExport(datos), datos);
   const viejos = new Map(prods);
+  // Lo de la cuenta principal va como hombre, lo de Bianca como mujer; si está en las dos, unisex.
+  const generos = new Map();
+  for (const c of datos.cuentas) for (const i of c.items) {
+    if (i.vendido !== false) continue;
+    const id = datosVariante(i).id, g = c.id === 'main' ? 'hombre' : c.id === 'sis' ? 'mujer' : 'unisex';
+    generos.set(id, generos.has(id) && generos.get(id) !== g ? 'unisex' : g);
+  }
   const lote = F.writeBatch(db);
   let cambios = 0;
   for (const p of nuevos) {
     const antes = viejos.get(p.id);
     viejos.delete(p.id);
     const ref = F.doc(db, 'productos', p.id);
-    if (!antes) { lote.set(ref, { nombre: p.nombre, categoria: p.categoria, categoriaApp: p.categoriaApp, variantes: p.variantes, fotos: [], mini: '', descripcion: '', precioFijo: 0, oculto: false }); cambios++; }
+    if (!antes) { lote.set(ref, { nombre: p.nombre, categoria: p.categoria, categoriaApp: p.categoriaApp, generoAuto: generos.get(p.id), variantes: p.variantes, fotos: [], mini: '', descripcion: '', precioFijo: 0, oculto: false }); cambios++; }
     else {
       const c = {};
       if (firma(antes.variantes) !== firma(p.variantes)) c.variantes = p.variantes;
+      if (generos.get(p.id) !== antes.generoAuto) c.generoAuto = generos.get(p.id);
       // La categoría elegida en la app se copia cuando cambia allá.
       if (p.categoriaApp && p.categoriaApp !== antes.categoriaApp) Object.assign(c, { categoria: p.categoria, categoriaApp: p.categoriaApp });
       if (Object.keys(c).length) { lote.update(ref, c); cambios++; }

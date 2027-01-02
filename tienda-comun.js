@@ -55,3 +55,8 @@ export const enOferta = p => +p.oferta > 0 && disponibles(p).some(v => precioNor
 export const seccionesDe = p => [...(enOferta(p) ? ['Ofertas'] : []), ...String(p.secciones || '').split(',').map(x => x.trim()).filter(x => x && plano(x) !== 'ofertas')];
 export const precioDesde = p => { const l = disponibles(p).map(v => precioDe(p, v)).filter(Boolean); return l.length ? Math.min(...l) : 0; };
 export const enTienda = p => !p.oculto && disponibles(p).some(v => precioDe(p, v) > 0);
+
+// Hombre, mujer o unisex. Manda lo elegido en el panel; si no, el calzado es unisex
+// y el resto sale según la cuenta de la app que tiene el stock.
+export const generoDe = p => p.genero || generoAutomatico(p);
+export const generoAutomatico = p => /zapa|calzad|ojota|crocs|unisex/i.test(`${p.categoria} ${p.nombre}`) ? 'unisex' : p.generoAuto || 'unisex';
